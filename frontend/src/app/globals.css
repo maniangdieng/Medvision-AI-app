@@ -780,3 +780,85 @@ button.fichier-apercu:hover .fichier-loupe { opacity: 1; }
   .profil { display: none; }
   .toasts { right: 16px; bottom: 16px; }
 }
+
+/* ── Repères de l'IA sur les coupes ─────────────────────────────────── */
+.coupe-cadre { position: relative; height: 100%; max-width: 100%; aspect-ratio: 1 / 1; display: grid; place-items: center; }
+.coupe-cadre img { width: 100%; height: 100%; object-fit: contain; }
+.boites { position: absolute; inset: 0; pointer-events: none; }
+.boite {
+  position: absolute; border: 2px solid #ff5a4e; border-radius: 6px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .55), 0 0 18px rgb(255 90 78 / .35);
+  animation: boite-apparition .45s var(--anim) both;
+}
+.boite-faible { border-style: dashed; border-color: #f5b041; box-shadow: 0 0 0 1px rgb(0 0 0 / .55); }
+.boite-reponse { border-color: #4fd1ff; box-shadow: 0 0 0 1px rgb(0 0 0 / .55), 0 0 18px rgb(79 209 255 / .4); }
+.boite span {
+  position: absolute; left: -2px; bottom: 100%; margin-bottom: 4px; max-width: 220px; padding: 2px 7px; border-radius: 5px;
+  background: rgb(9 19 15 / .88); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.boite span.dessous { bottom: auto; top: 100%; margin: 4px 0 0; }
+@keyframes boite-apparition { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+
+.negato-sources { display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid #1b2b25; }
+.negato-sources button {
+  flex: 1; height: 32px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: #a9bcb3;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.negato-sources button:hover { background: var(--negato-3); color: #fff; }
+.negato-sources button[aria-selected=true] { background: rgb(52 211 166 / .14); color: var(--lueur); border-color: rgb(52 211 166 / .3); }
+.pastille { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff5a4e; color: #fff; font-size: 11.5px; display: inline-grid; place-items: center; }
+
+.negato-reperes { padding: 10px 14px 0; display: grid; gap: 6px; }
+.repere-ligne { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; color: #d6e3dd; }
+.repere-ligne > .ic { color: #ff5a4e; flex: none; margin-top: 2px; }
+.repere-faible > .ic { color: #f5b041; }
+.repere-reponse > .ic { color: #4fd1ff; }
+.repere-ligne span { flex: 1; min-width: 0; }
+.repere-ligne .outil { height: 26px; min-width: 26px; padding: 0; }
+.vignettes button { position: relative; }
+.vignette-repere { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a4e; box-shadow: 0 0 0 2px #000; }
+
+/* ── Discussion avec l'IA ──────────────────────────────────────────── */
+.discussion .panneau-titre h2 .ic { color: var(--vert); }
+.discussion-fil { max-height: 520px; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+.discussion-centre { display: grid; place-items: center; padding: 24px; color: var(--encre-3); }
+.discussion-intro { color: var(--encre-2); font-size: 14px; line-height: 1.55; }
+.bulle { max-width: 88%; display: flex; flex-direction: column; gap: 8px; animation: apparition .3s var(--anim) both; }
+.bulle-texte { padding: 11px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bulle-radiologue { align-self: flex-end; align-items: flex-end; }
+.bulle-radiologue .bulle-texte { background: var(--vert); color: #fff; border-bottom-right-radius: 4px; }
+.bulle-ia { align-self: flex-start; }
+.bulle-ia .bulle-texte { background: var(--surface-2); border: 1px solid var(--trait); border-bottom-left-radius: 4px; }
+.bulle-meta { font-size: 11.5px; color: var(--encre-3); padding: 0 4px; }
+.bulle-attente { flex-direction: row; align-items: center; gap: 8px; font-size: 13.5px; color: var(--encre-3); padding: 4px; }
+.bulle-coupes { display: flex; gap: 8px; flex-wrap: wrap; }
+.coupe-citee {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border: 1px solid var(--trait-fort); border-radius: 12px;
+  background: var(--surface); cursor: pointer; font: inherit; text-align: left; max-width: 280px; transition: border-color .15s, box-shadow .15s;
+}
+.coupe-citee:hover { border-color: var(--vert); box-shadow: var(--ombre-1); }
+.coupe-citee-image { position: relative; width: 64px; height: 64px; flex: none; border-radius: 8px; overflow: hidden; background: #000; }
+.coupe-citee-image img { width: 100%; height: 100%; object-fit: contain; }
+.coupe-citee-image .boite { border-width: 1.5px; border-radius: 3px; }
+.coupe-citee-texte { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--encre-2); line-height: 1.35; min-width: 0; }
+.coupe-citee-texte strong { color: var(--encre); font-size: 13px; }
+.discussion-erreur { padding: 0 22px 12px; }
+.discussion-saisie { border-top: 1px solid var(--trait); padding: 14px 22px 16px; display: grid; gap: 10px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+.suggestion {
+  border: 1px solid var(--trait-fort); background: var(--surface); color: var(--encre-2); border-radius: 999px;
+  padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+}
+.suggestion:hover { background: var(--vert-pale); border-color: var(--vert); color: var(--vert-fonce); }
+.discussion-formulaire { display: flex; gap: 8px; align-items: flex-end; }
+.discussion-formulaire textarea {
+  flex: 1; resize: vertical; min-height: 46px; max-height: 200px; padding: 11px 13px; border-radius: 12px;
+  border: 1px solid var(--trait-fort); font: inherit; font-size: 14px; background: var(--surface);
+}
+.discussion-formulaire textarea:focus { outline: 2px solid var(--vert); outline-offset: -1px; }
+.discussion-formulaire .btn { height: 46px; width: 46px; }
+.discussion-close { padding: 12px 22px 16px; border-top: 1px solid var(--trait); }
+@media (max-width: 600px) {
+  .discussion-fil, .discussion-saisie { padding-left: 16px; padding-right: 16px; }
+  .bulle { max-width: 100%; }
+}

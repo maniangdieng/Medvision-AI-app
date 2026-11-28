@@ -44,6 +44,21 @@ services:
     volumes:
       - uploads:/data/uploads
 
+  # Service IA local : lecture par Claude (API Anthropic), sans GPU. Pour l'utiliser : AI_SERVICE_URL=http://ia:8000
+  ia:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile.cpu
+    restart: unless-stopped
+    environment:
+      MOTEUR_IA: claude
+      MAX_IMAGES: "100"   # toutes les images du dossier (100 = maximum par requête de l'API Claude)
+      MAX_SLICES: "100"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MEDVISION_API_KEY: ${AI_API_KEY}
+    volumes:
+      - hfcache:/root/.cache/huggingface
+
   frontend:
     build:
       context: ./frontend
@@ -57,3 +72,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  hfcache:

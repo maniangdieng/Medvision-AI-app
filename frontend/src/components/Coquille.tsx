@@ -35,7 +35,11 @@ export function Coquille({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user || user.role === 'ADMIN' || user.doitChangerMotDePasse) return;
-    api<{ aValider: number }>('/stats').then((s) => setAValider(s.aValider)).catch(() => {});
+    const maj = () => api<{ aValider: number }>('/stats').then((s) => setAValider(s.aValider)).catch(() => {});
+    maj();
+    // une analyse se termine sans action de l'utilisateur : le compteur doit suivre sans rafraîchir la page
+    const t = setInterval(() => { if (!document.hidden) maj(); }, 10_000);
+    return () => clearInterval(t);
   }, [user, chemin]);
 
   if (chargement || !user || user.doitChangerMotDePasse) return <EcranChargement />;

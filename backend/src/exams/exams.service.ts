@@ -6,13 +6,33 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { In, Repository } from 'typeorm';
-import { AiService } from '../ai/ai.service';
+import { AiService, ResultatIA } from '../ai/ai.service';
 import { AuditService } from '../audit/audit.service';
-import { Exam, ExamImage, ExamStatus, Report, Role, User } from '../entities';
+import { ChatMessage, Exam, ExamImage, ExamStatus, Report, Role, User } from '../entities';
 
 export function dossierUploads(): string {
   return path.resolve(process.env.UPLOAD_DIR || './uploads');
 }
+
+/** Coupes telles que l'IA les a lues : uploads/coupes/<examen>/<numéro>.jpg */
+export function dossierCoupes(examId: string): string {
+  return path.join(dossierUploads(), 'coupes', examId);
+}
+
+/** Numéros de coupe cités dans un texte : « coupe 12 », « coupes 3, 5 et 7 », « images 4 à 6 ». */
+export function coupesCitees(texte: string): number[] {
+  const out = new Set<number>();
+  const motif = /(?:coupes?|images?|slices?)\s*(?:n°\s*)?(\d+(?:\s*(?:,|et|à|-)\s*\d+)*)/gi;
+  for (const m of texte.matchAll(motif)) {
+    const nombres = m[1].match(/\d+/g)!.map(Number);
+    if (/\d+\s*(?:à|-)\s*\d+/.test(m[1]) && nombres.length === 2 && nombres[1] - nombres[0] <= 10) {
+      for (let n = nombres[0]; n <= nombres[1]; n++) out.add(n); // intervalle court : toutes les coupes
+    } else nombres.forEach((n) => out.add(n));
+  }
+  return [...out];
+}
+
+const MAX_COUPES_CHAT = 20;
 
 @Injectable()
 export class ExamsService implements OnApplicationBootstrap {
@@ -28,6 +48,7 @@ export class ExamsService implements OnApplicationBootstrap {
     @InjectRepository(Exam) private readonly exams: Repository<Exam>,
     @InjectRepository(ExamImage) private readonly images: Repository<ExamImage>,
     @InjectRepository(Report) private readonly reports: Repository<Report>,
+    @InjectRepository(ChatMessage) private readonly messages: Repository<ChatMessage>,
     private readonly ai: AiService,
     private readonly audit: AuditService,
     readonly config: ConfigService,
@@ -43,6 +64,7 @@ export class ExamsService implements OnApplicationBootstrap {
       // un médecin ne consulte que les examens qu'il a prescrits, et le rapport seulement une fois validé
       if (e.demandePar?.id !== user.id) throw new NotFoundException('Examen introuvable');
       if (e.statut !== ExamStatus.VALIDE) e.rapport = null;
+      if (e.rapport) e.rapport.reperes = null; // repères = outil de vérification du radiologue
     }
     return e;
   }
@@ -109,13 +131,19 @@ export class ExamsService implements OnApplicationBootstrap {
         },
         ctrl.signal,
       );
+      const coupes = await this.enregistrerCoupes(examId, res);
       const donnees = {
         texteIA: res.rapport,
         texteFinal: res.rapport,
         detectionsInternes: res.detections,
         nbImagesAnalysees: res.nb_images,
         modele: res.modele,
+        coupes,
+        reperes: (res.reperes ?? []).filter((r) => coupes?.some((c) => c.coupe === r.coupe)),
+        lectureIA: res.sortie_modele ?? null,
       };
+      // nouveau compte rendu : l'ancienne discussion portait sur un autre texte
+      await this.messages.delete({ examen: { id: examId } });
       if (exam.rapport) await this.reports.update(exam.rapport.id, donnees);
       else await this.reports.insert({ ...donnees, examen: { id: examId } });
       await this.exams.update(examId, { statut: ExamStatus.A_VALIDER });
@@ -130,6 +158,95 @@ export class ExamsService implements OnApplicationBootstrap {
     } finally {
       if (this.enCours?.ctrl === ctrl) this.enCours = null;
     }
+  }
+
+  /** Écrit les coupes lues par l'IA (remplace celles d'une analyse précédente). */
+  private async enregistrerCoupes(examId: string, res: ResultatIA): Promise<Report['coupes']> {
+    if (!res.coupes_images?.length) return null; // ancien service IA : pas de coupes renvoyées
+    const dossier = dossierCoupes(examId);
+    await fs.rm(dossier, { recursive: true, force: true });
+    await fs.mkdir(dossier, { recursive: true });
+    const out: { coupe: number; nom: string }[] = [];
+    for (const c of res.coupes_images) {
+      const n = Math.trunc(Number(c.coupe));
+      if (!Number.isFinite(n) || n < 1) continue;
+      await fs.writeFile(path.join(dossier, `${n}.jpg`), Buffer.from(c.jpeg, 'base64'));
+      out.push({ coupe: n, nom: path.basename(String(c.nom || '')).slice(0, 200) });
+    }
+    return out;
+  }
+
+  /** Chemin d'une coupe analysée, après contrôle d'accès à l'examen. */
+  async cheminCoupe(examId: string, coupe: number, user: User): Promise<string> {
+    const e = await this.trouver(examId, user);
+    if (!e.rapport?.coupes?.some((c) => c.coupe === coupe)) throw new NotFoundException('Coupe inconnue');
+    return path.join(dossierCoupes(examId), `${coupe}.jpg`);
+  }
+
+  async discussion(examId: string, user: User): Promise<ChatMessage[]> {
+    await this.trouver(examId, user);
+    return this.messages.find({ where: { examen: { id: examId } }, order: { creeLe: 'ASC' } });
+  }
+
+  /** Pose une question à l'IA sur le compte rendu proposé ; enregistre la question et la réponse. */
+  async questionner(examId: string, question: string, user: User): Promise<ChatMessage[]> {
+    const exam = await this.trouver(examId, user);
+    if (!exam.rapport) throw new BadRequestException('Aucun compte rendu : lancez d’abord l’analyse');
+    if (exam.statut !== ExamStatus.A_VALIDER) {
+      throw new BadRequestException('La discussion avec l’IA n’est ouverte que tant que le compte rendu est à valider');
+    }
+    const rapport = await this.reports.createQueryBuilder('r').addSelect('r.lectureIA')
+      .where('r.id = :id', { id: exam.rapport.id }).getOneOrFail();
+    const historique = await this.messages.find({ where: { examen: { id: examId } }, order: { creeLe: 'ASC' } });
+    const disponibles = (rapport.coupes ?? []).map((c) => c.coupe);
+
+    // Coupes jointes : celles des repères, celles déjà montrées, celles que le radiologue cite ; à défaut,
+    // un échantillon réparti sur le dossier. L'ensemble change peu d'une question à l'autre (cache de l'API).
+    const citees = new Set(coupesCitees(question));
+    const voulues = new Set<number>([
+      ...(rapport.reperes ?? []).map((r) => r.coupe),
+      ...historique.flatMap((m) => [...(m.coupes ?? []).map((c) => c.coupe), ...coupesCitees(m.contenu)]),
+      ...citees,
+    ]);
+    let choisies = disponibles.filter((n) => voulues.has(n));
+    if (!choisies.length && disponibles.length) {
+      const k = Math.min(8, disponibles.length);
+      choisies = [...new Set(Array.from({ length: k }, (_, i) =>
+        disponibles[Math.round((i * (disponibles.length - 1)) / Math.max(k - 1, 1))]))];
+    }
+    // au-delà de la limite, les coupes citées dans la question passent en premier
+    choisies = [...choisies.filter((n) => citees.has(n)), ...choisies.filter((n) => !citees.has(n))]
+      .slice(0, MAX_COUPES_CHAT).sort((a, b) => a - b);
+    const coupes: { coupe: number; jpeg: string }[] = [];
+    for (const n of choisies) {
+      try {
+        coupes.push({ coupe: n, jpeg: (await fs.readFile(path.join(dossierCoupes(examId), `${n}.jpg`))).toString('base64') });
+      } catch { /* fichier absent (volume réinitialisé) : la coupe n'est pas jointe */ }
+    }
+
+    const reponse = await this.ai.discuter({
+      question,
+      contexte: {
+        region: exam.region, modalite: exam.modalite, indication: exam.indication, question: exam.question,
+        lecture: rapport.lectureIA, rapport: rapport.texteFinal, reperes: rapport.reperes ?? [],
+        coupes_analysees: disponibles,
+      },
+      coupes,
+      historique: historique.map((m) => ({
+        role: m.role === 'ia' ? 'assistant' as const : 'user' as const,
+        contenu: m.role === 'ia' && m.coupes?.length
+          ? `${m.contenu}\n(Coupes montrées : ${m.coupes.map((c) => c.coupe).join(', ')})`
+          : m.contenu,
+      })),
+    });
+    // question et réponse enregistrées ensemble, une fois la réponse obtenue : pas de question orpheline
+    await this.messages.save(this.messages.create({
+      examen: { id: examId }, role: 'radiologue', auteur: { id: user.id } as User, contenu: question,
+    }));
+    await this.messages.save(this.messages.create({
+      examen: { id: examId }, role: 'ia', contenu: reponse.reponse, coupes: reponse.coupes ?? [],
+    }));
+    return this.discussion(examId, user);
   }
 
   async cheminImage(examId: string, imageId: string): Promise<ExamImage> {

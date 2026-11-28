@@ -14,7 +14,7 @@ const ACTIONS: Record<string, string> = {
   MOT_DE_PASSE_DEFINI_PAR_ADMIN: 'Mot de passe défini par l’admin',
   UTILISATEUR_CREE: 'Compte créé', UTILISATEUR_MODIFIE: 'Compte modifié', PATIENT_CREE: 'Patient créé',
   DOSSIER_CONSULTE: 'Dossier consulté', EXAMEN_CREE: 'Examen créé', ANALYSE_IA_OK: 'Analyse IA terminée',
-  ANALYSE_IA_ECHEC: 'Analyse IA échouée', ANALYSE_IA_ANNULEE: 'Analyse IA arrêtée', RAPPORT_MODIFIE: 'Compte rendu modifié', RAPPORT_VALIDE: 'Compte rendu validé',
+  ANALYSE_IA_ECHEC: 'Analyse IA échouée', ANALYSE_IA_ANNULEE: 'Analyse IA arrêtée', QUESTION_IA: 'Question posée à l’IA',RAPPORT_MODIFIE: 'Compte rendu modifié', RAPPORT_VALIDE: 'Compte rendu validé',
   RAPPORT_PDF: 'PDF téléchargé',
 };
 const SENSIBLES = ['CONNEXION_ECHEC', 'COMPTE_VERROUILLE', 'REUTILISATION_JETON', 'ANALYSE_IA_ECHEC'];

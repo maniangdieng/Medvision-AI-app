@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, UploadedFiles, UseInterceptors,
+  BadRequestException, Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, Req, Res, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,7 +15,7 @@ import { Exam, ExamStatus, Patient, Role, User } from '../entities';
 import { PdfService } from '../reports/pdf.service';
 import { dossierUploads, ExamsService } from './exams.service';
 
-export const REGIONS = ['thorax', 'cerveau', 'abdomen', 'os', 'général'];
+export const REGIONS = ['thorax', 'cerveau', 'face', 'cou', 'rachis', 'abdomen', 'pelvis', 'os', 'vaisseaux', 'sein', 'général'];
 export const MODALITES = ['Radiographie', 'IRM', 'Scanner', 'Échographie'];
 const EXTENSIONS = ['.png', '.jpg', '.jpeg', '.dcm', '.dicom', '.nii', '.nii.gz', '.zip'];
 const MIMES_APERCU: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
@@ -36,6 +36,10 @@ class CreateExamDto {
 
 class UpdateReportDto {
   @IsString() @MinLength(20) @MaxLength(20000) texteFinal!: string;
+}
+
+class QuestionDto {
+  @IsString() @MinLength(2) @MaxLength(2000) question!: string;
 }
 
 @Controller('exams')
@@ -174,6 +178,36 @@ export class ExamsController {
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.sendFile(path.join(dossierUploads(), img.cheminStockage));
+  }
+
+  /** Coupe telle que l'IA l'a lue (JPEG) : affichable même quand l'original est un DICOM ou un NIfTI. */
+  @Get(':id/coupes/:n')
+  async coupe(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('n', ParseIntPipe) n: number,
+    @CurrentUser() user: User,
+    @Res() res: Response,
+  ) {
+    const chemin = await this.service.cheminCoupe(id, n, user);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(chemin, (err) => { if (err && !res.headersSent) res.status(404).end(); });
+  }
+
+  /** Discussion radiologue ↔ IA sur le compte rendu proposé : outil de vérification du radiologue. */
+  @Get(':id/chat')
+  @Roles(Role.RADIOLOGUE)
+  discussion(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.service.discussion(id, user);
+  }
+
+  @Post(':id/chat')
+  @Roles(Role.RADIOLOGUE)
+  async questionner(@Param('id', ParseUUIDPipe) id: string, @Body() dto: QuestionDto, @CurrentUser() user: User, @Req() req: Request) {
+    const messages = await this.service.questionner(id, dto.question.trim(), user);
+    await this.audit.log('QUESTION_IA', { user, entite: 'examen', entiteId: id, ip: clientIp(req) });
+    return messages;
   }
 
   @Put(':id/rapport')

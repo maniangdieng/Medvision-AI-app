@@ -11,9 +11,21 @@ export interface Patient {
   sexe?: 'M' | 'F' | null; telephone?: string | null; adresse?: string | null; creeLe: string;
   nbExamens?: number; examens?: Examen[];
 }
+/** Rectangle [x0, y0, x1, y1] en millièmes de la coupe (0 = gauche/haut, 1000 = droite/bas) */
+export type Boite = [number, number, number, number];
+export interface CoupeAnalysee { coupe: number; nom: string }
+export interface RepereIA {
+  anomalie: number; coupe: number; boite: Boite; structure: string; cote: string; confiance: string; description: string;
+}
 export interface Rapport {
   id: string; texteIA: string; texteFinal: string; nbImagesAnalysees: number; modele?: string;
   validePar?: Utilisateur | null; valideLe?: string | null; modifieLe: string;
+  coupes?: CoupeAnalysee[] | null; reperes?: RepereIA[] | null;
+}
+export interface CoupeMontree { coupe: number; legende: string; boites: { boite: Boite; libelle: string }[] }
+export interface MessageIA {
+  id: string; role: 'radiologue' | 'ia'; contenu: string; coupes?: CoupeMontree[] | null; creeLe: string;
+  auteur?: Pick<Utilisateur, 'prenom' | 'nom'> | null;
 }
 export interface ImageExamen { id: string; nomOriginal: string; typeMime: string; taille: number; apercu: boolean }
 export interface Examen {

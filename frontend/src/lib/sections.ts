@@ -1,5 +1,6 @@
 const SECTIONS = [
-  "TYPE D'EXAMEN", 'INDICATION CLINIQUE', 'TECHNIQUE', 'OBSERVATIONS GLOBALES', 'OBSERVATIONS',
+  "TYPE D'EXAMEN", 'INDICATION CLINIQUE', 'TECHNIQUE', 'QUALITÉ DES IMAGES', 'QUALITE DES IMAGES',
+  'OBSERVATIONS GLOBALES', 'OBSERVATIONS',
   'ANOMALIES DÉTECTÉES', 'ANOMALIES DETECTEES', 'ANOMALIES', 'IMPRESSION DIAGNOSTIQUE', 'IMPRESSION', 'RECOMMANDATIONS',
 ];
 
@@ -39,12 +40,13 @@ const rienASignaler = (t: string) => /^(•\s*)?(aucun|aucune|pas d|absence d|n�
  * 1 Observations, 2 Anomalies, 3 Conclusion, 4 Recommandations. Une rubrique absente reste affichée vide.
  */
 export function sections(texte: string): Rubrique[] {
-  const g = { type: '', indication: '', technique: '', observations: '', anomalies: '', conclusion: '', recommandations: '' };
+  const g = { type: '', indication: '', technique: '', qualite: '', observations: '', anomalies: '', conclusion: '', recommandations: '' };
   const ajouter = (cle: keyof typeof g, t: string) => { g[cle] = g[cle] ? `${g[cle]}\n${t}` : t; };
   for (const [titre, contenu] of decouper(texte)) {
     if (titre === "TYPE D'EXAMEN") ajouter('type', contenu);
     else if (titre === 'INDICATION CLINIQUE') ajouter('indication', contenu);
     else if (titre === 'TECHNIQUE') ajouter('technique', contenu);
+    else if (titre.startsWith('QUALIT')) ajouter('qualite', contenu);
     else if (titre.startsWith('ANOMALIES')) ajouter('anomalies', contenu);
     else if (titre.startsWith('IMPRESSION')) ajouter('conclusion', contenu);
     else if (titre === 'RECOMMANDATIONS') ajouter('recommandations', contenu);
@@ -54,6 +56,7 @@ export function sections(texte: string): Rubrique[] {
     { titre: 'Type d’examen', contenu: g.type, genre: 'contexte' as const },
     { titre: 'Indication clinique', contenu: g.indication, genre: 'contexte' as const },
     { titre: 'Technique', contenu: g.technique, genre: 'contexte' as const },
+    { titre: 'Qualité des images', contenu: g.qualite, genre: 'contexte' as const },
   ].filter((r) => r.contenu);
   return [
     ...contexte,

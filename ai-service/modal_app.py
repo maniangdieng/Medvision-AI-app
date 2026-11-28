@@ -44,9 +44,13 @@ cache = modal.Volume.from_name("medvision-hf-cache", create_if_missing=True)
 image_gpu = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install_from_requirements(str(ICI / "requirements.txt"))
+    # MedGemma 1 tant que la 1.5 n'est pas copiée dans le volume (telecharger_modeles avec MEDGEMMA_ID mis à jour)
     .env({"HF_HOME": "/cache", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
-          "TORCH_THREADS": str(COEURS)})
+          "TORCH_THREADS": str(COEURS), "MEDGEMMA_MODEL_ID": MEDGEMMA_ID})
     .add_local_file(str(ICI / "app.py"), "/root/app.py")
+    .add_local_file(str(ICI / "rapport.py"), "/root/rapport.py")
+    .add_local_file(str(ICI / "pretraitement.py"), "/root/pretraitement.py")
+    .add_local_file(str(ICI / "moteur_claude.py"), "/root/moteur_claude.py")
 )
 image_web = modal.Image.debian_slim(python_version="3.11").pip_install("fastapi[standard]", "python-multipart")
 

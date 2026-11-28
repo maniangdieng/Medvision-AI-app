@@ -16,8 +16,14 @@ export const LIBELLE_ROLE: Record<Role, string> = {
 export const REGIONS: { valeur: string; libelle: string }[] = [
   { valeur: 'thorax', libelle: 'Thorax' },
   { valeur: 'cerveau', libelle: 'Cerveau / crâne' },
+  { valeur: 'face', libelle: 'Face, sinus et orbites' },
+  { valeur: 'cou', libelle: 'Cou (ORL, thyroïde)' },
+  { valeur: 'rachis', libelle: 'Rachis (colonne vertébrale)' },
   { valeur: 'abdomen', libelle: 'Abdomen' },
-  { valeur: 'os', libelle: 'Os / articulations' },
+  { valeur: 'pelvis', libelle: 'Pelvis (bassin, vessie, organes génitaux)' },
+  { valeur: 'os', libelle: 'Os / articulations des membres' },
+  { valeur: 'vaisseaux', libelle: 'Vaisseaux (angioscanner, angio-IRM)' },
+  { valeur: 'sein', libelle: 'Sein' },
   { valeur: 'général', libelle: 'Autre (général)' },
 ];
 export const MODALITES = ['Radiographie', 'IRM', 'Scanner', 'Échographie'];

@@ -28,15 +28,22 @@ const F_MAX = 10.5;
 const F_MIN = 7;
 
 const SECTIONS = [
-  "TYPE D'EXAMEN", 'INDICATION CLINIQUE', 'TECHNIQUE', 'OBSERVATIONS GLOBALES', 'OBSERVATIONS',
+  "TYPE D'EXAMEN", 'INDICATION CLINIQUE', 'TECHNIQUE', 'QUALITÉ DES IMAGES', 'QUALITE DES IMAGES',
+  'OBSERVATIONS GLOBALES', 'OBSERVATIONS',
   'ANOMALIES DÉTECTÉES', 'ANOMALIES DETECTEES', 'ANOMALIES', 'IMPRESSION DIAGNOSTIQUE', 'IMPRESSION', 'RECOMMANDATIONS',
 ];
 const REGIONS: Record<string, string> = {
-  thorax: 'Thorax', cerveau: 'Cerveau / crâne', abdomen: 'Abdomen', os: 'Os / articulations', 'général': 'Examen général',
+  thorax: 'Thorax', cerveau: 'Cerveau / crâne', face: 'Face, sinus et orbites', cou: 'Cou (ORL, thyroïde)',
+  rachis: 'Rachis (colonne vertébrale)', abdomen: 'Abdomen', pelvis: 'Pelvis (bassin, vessie, organes génitaux)',
+  os: 'Os / articulations des membres', vaisseaux: 'Vaisseaux', sein: 'Sein', 'général': 'Examen général',
 };
 const MENTION =
   'Compte rendu pré-rédigé avec l’aide d’un outil d’intelligence artificielle, puis relu et validé par le radiologue signataire, ' +
   'seul responsable du diagnostic.';
+// Un brouillon n'a été relu par personne : la mention ne doit pas prétendre le contraire
+const MENTION_BROUILLON =
+  'Texte rédigé automatiquement par un outil d’intelligence artificielle, sans relecture ni validation par un radiologue. ' +
+  'Il ne constitue pas un compte rendu médical.';
 
 /** Découpe le texte RSNA en sections (même logique que extraire_sections du notebook). */
 export function extraireSections(texte: string): [string, string][] {
@@ -67,12 +74,13 @@ export function extraireSections(texte: string): [string, string][] {
 
 /** Regroupe les sections RSNA sous des clés stables, quel que soit l'ordre ou l'intitulé exact choisi par l'IA. */
 export function regrouperSections(texte: string) {
-  const g = { type: '', indication: '', technique: '', observations: '', anomalies: '', conclusion: '', recommandations: '' };
+  const g = { type: '', indication: '', technique: '', qualite: '', observations: '', anomalies: '', conclusion: '', recommandations: '' };
   const ajouter = (cle: keyof typeof g, t: string) => { g[cle] = g[cle] ? `${g[cle]}\n${t}` : t; };
   for (const [titre, contenu] of extraireSections(texte)) {
     if (titre === "TYPE D'EXAMEN") ajouter('type', contenu);
     else if (titre === 'INDICATION CLINIQUE') ajouter('indication', contenu);
     else if (titre === 'TECHNIQUE') ajouter('technique', contenu);
+    else if (titre.startsWith('QUALIT')) ajouter('qualite', contenu);
     else if (titre.startsWith('ANOMALIES')) ajouter('anomalies', contenu);
     else if (titre.startsWith('IMPRESSION')) ajouter('conclusion', contenu);
     else if (titre === 'RECOMMANDATIONS') ajouter('recommandations', contenu);
@@ -149,7 +157,7 @@ export class PdfService {
       etiquette('Compte rendu d’imagerie', M, y, VERT);
       doc.fillColor(ENCRE).font('Helvetica-Bold').fontSize(17)
         .text(`${exam.modalite} · ${REGIONS[exam.region] ?? exam.region}`, M, y + 11, { width: L, lineBreak: false, ellipsis: true });
-      const demande = `Demandé le ${dateHeure(exam.creeLe)}${exam.demandePar ? ` par Dr ${exam.demandePar.prenom} ${exam.demandePar.nom}` : ''}`;
+      const demande = `${exam.demandePar ? `Prescrit par Dr ${exam.demandePar.prenom} ${exam.demandePar.nom} · ` : ''}réalisé le ${dateHeure(exam.creeLe)}`;
       doc.fillColor(ENCRE_3).font('Helvetica').fontSize(8.5)
         .text([s.type.replace(/\s+/g, ' '), demande].filter(Boolean).join('   ·   '), M, y + 33, { width: L, lineBreak: false, ellipsis: true });
       y += 52;
@@ -186,6 +194,7 @@ export class PdfService {
         ['Indication', exam.indication?.trim() || s.indication || ''],
         ...(exam.question?.trim() ? [['Question posée', exam.question.trim()] as [string, string]] : []),
         ['Technique', s.technique],
+        ...(s.qualite ? [['Qualité des images', s.qualite] as [string, string]] : []),
       ];
       const sansAnomalie = rienASignaler(s.anomalies);
       const blocs: Bloc[] = [
@@ -214,20 +223,27 @@ export class PdfService {
       const hBloc = (b: Bloc, hTexte: number) => (b.conclusion ? 26 + hTexte + 12 + 10 : 18 + 6 + hTexte + 11);
 
       const hSignature = valide && r.validePar ? 54 : 30;
-      const hMention = hauteur(MENTION, 'Helvetica-Oblique', 7, L);
+      const mention = valide ? MENTION : MENTION_BROUILLON;
+      const hMention = hauteur(mention, 'Helvetica-Oblique', 7, L);
       const dispo = PIED - 12 - hMention - 8 - hSignature - 12 - y;
       const total = (f: number) => hLigneCtx(f) + 14 + hTextes(f).reduce((a, h, i) => a + hBloc(blocs[i], h), 0);
 
       let f = F_MAX;
       while (f > F_MIN && total(f) > dispo) f -= 0.25;
-      // Dernier recours (texte très long) : on raccourcit la section la plus longue plutôt que de créer une 2e page
+      // Dernier recours (texte très long) : on raccourcit les sections les plus longues, l'une après l'autre et
+      // conclusion exceptée, plutôt que de créer une 2e page. Raccourcir la seule plus longue ne suffisait pas
+      // toujours : le reste débordait sous l'encadré « Document non validé ».
       const limites: (number | undefined)[] = blocs.map(() => undefined);
-      const exces = total(f) - dispo;
+      let exces = total(f) - dispo;
       if (exces > 0) {
         const h = hTextes(f);
-        const i = h.indexOf(Math.max(...h));
-        limites[i] = Math.max(f * 3, h[i] - exces);
-        this.logger.warn(`Compte rendu ${exam.id} trop long pour une page : section « ${blocs[i].titre} » tronquée`);
+        const ordre = h.map((_, i) => i).filter((i) => !blocs[i].conclusion).sort((a, b) => h[b] - h[a]);
+        for (const i of ordre) {
+          if (exces <= 0) break;
+          limites[i] = Math.max(f * 3, h[i] - exces);
+          exces -= h[i] - limites[i]!;
+          this.logger.warn(`Compte rendu ${exam.id} trop long pour une page : section « ${blocs[i].titre} » tronquée`);
+        }
       }
 
       // ── Image de référence (cadre négatoscope) + contexte clinique ─────
@@ -300,7 +316,7 @@ export class PdfService {
           .text('Document non validé : ne pas utiliser pour une décision clinique.', M + 16, y + 10.5, { width: L - 32, lineBreak: false });
       }
       doc.fillColor(ENCRE_3).font('Helvetica-Oblique').fontSize(7)
-        .text(MENTION, M, y + hSignature + 8, { width: L, lineGap: 7 * 0.28 });
+        .text(mention, M, y + hSignature + 8, { width: L, lineGap: 7 * 0.28 });
 
       // ── Filigrane du brouillon et pied de page ─────────────────────────
       if (!valide) {

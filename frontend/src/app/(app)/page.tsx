@@ -37,11 +37,16 @@ export default function TableauDeBord() {
   const [examens, setExamens] = useState<Examen[] | null>(null);
 
   useEffect(() => {
-    api<Stats>('/stats').then(setStats).catch(() => {});
-    if (user && user.role !== 'ADMIN') {
-      const filtre = user.role === 'RADIOLOGUE' ? '?statut=A_VALIDER,ECHEC,ANALYSE_EN_COURS,EN_ATTENTE' : '';
-      api<Page<Examen>>(`/exams${filtre}`).then((p) => setExamens(p.items)).catch(() => setExamens([]));
-    }
+    const maj = () => {
+      api<Stats>('/stats').then(setStats).catch(() => {});
+      if (user && user.role !== 'ADMIN') {
+        const filtre = user.role === 'RADIOLOGUE' ? '?statut=A_VALIDER,ECHEC,ANALYSE_EN_COURS,EN_ATTENTE' : '';
+        api<Page<Examen>>(`/exams${filtre}`).then((p) => setExamens(p.items)).catch(() => setExamens((e) => e ?? []));
+      }
+    };
+    maj();
+    const t = setInterval(() => { if (!document.hidden) maj(); }, 10_000);
+    return () => clearInterval(t);
   }, [user]);
 
   if (!user) return null;

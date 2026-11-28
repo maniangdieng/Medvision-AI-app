@@ -3,6 +3,8 @@ const BACKEND = process.env.BACKEND_URL || 'http://localhost:4000';
 module.exports = {
   output: 'standalone',
   poweredByHeader: false,
+  // Le relais /api coupe par défaut à 30 s : trop court pour un envoi de 20 images DICOM ou un serveur chargé
+  experimental: { proxyTimeout: 120_000 },
   // Le navigateur ne parle qu'au frontend : /api est relayé vers NestJS.
   // Même origine = cookies httpOnly SameSite=Strict, pas de CORS à ouvrir.
   async rewrites() {

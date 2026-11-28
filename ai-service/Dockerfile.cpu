@@ -1,0 +1,13 @@
+# Service IA sans GPU : lecture des coupes par Claude (MOTEUR_IA=claude), BioMedCLIP sur CPU pour le
+# contrôle de région. Lancé par docker-compose (service « ia »).
+FROM python:3.11-slim
+WORKDIR /app
+# torch et torchvision ensemble depuis l'index CPU : un torchvision de PyPI (tiré par timm) ne correspond pas
+ENV PIP_DEFAULT_TIMEOUT=300 PIP_RETRIES=10
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app.py rapport.py pretraitement.py moteur_claude.py ./
+ENV MOTEUR_IA=claude
+EXPOSE 8000
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
